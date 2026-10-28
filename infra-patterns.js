@@ -73,6 +73,37 @@ function fqdnPattern(hostDomains) {
   };
 }
 
+const EMPTY_FIELD_VALUES = new Set(["n/a", "na", "none", "null", "unknown", "-"]);
+
+// Values of labeled fields ("Contact: Jane Doe (jane@example.com)"), mapped to a
+// placeholder label by `fields`, e.g. { "Contact": "PERSON" }. A value runs to the
+// end of the line or an opening parenthesis. Every other whole-word mention of a
+// found value is matched too, so a name in the header is also caught in the prose.
+export function findFieldMatches(text, fields = {}) {
+  const values = new Map();
+  const matches = [];
+
+  for (const [field, label] of Object.entries(fields)) {
+    const re = new RegExp(`^[ \\t]*${escapeRegex(field)}[ \\t]*:[ \\t]*([^\\n(]*[^\\s(])`, "gim");
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      const value = m[1];
+      if (EMPTY_FIELD_VALUES.has(value.toLowerCase())) continue;
+      if (!values.has(value)) values.set(value, label);
+    }
+  }
+
+  for (const [value, label] of values) {
+    const re = new RegExp(`(?<![\\w])${escapeRegex(value)}(?![\\w])`, "g");
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      matches.push({ label, original: value, start: m.index, end: m.index + value.length });
+    }
+  }
+
+  return matches;
+}
+
 // Every match of every enabled pattern, as spans over the original text.
 // Matches may overlap; the caller decides which span wins.
 export function findInfraMatches(text, enabledCategories, { hostDomains = [] } = {}) {

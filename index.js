@@ -2,7 +2,7 @@ import { readFileSync, existsSync } from "fs";
 import { resolve, dirname } from "path";
 import { fileURLToPath } from "url";
 import { Redact } from "@desert-ant-labs/redact/native";
-import { findInfraMatches } from "./infra-patterns.js";
+import { findInfraMatches, findFieldMatches } from "./infra-patterns.js";
 import { shouldRedact } from "./refiners.js";
 import { deriveIdKey, placeholderDigest } from "./vault.js";
 
@@ -48,6 +48,7 @@ export function loadConfig(configPath) {
     if (overrides.corporateDomains) base.corporateDomains = overrides.corporateDomains;
     if (overrides.hostDomains) base.hostDomains = overrides.hostDomains;
     if (overrides.mergeNames !== undefined) base.mergeNames = overrides.mergeNames;
+    if (overrides.fields) base.fields = overrides.fields;
   }
 
   return base;
@@ -192,6 +193,10 @@ async function detect(text, config) {
     if (shouldRedact(match.label, match.original, config.infra[match.label], config)) {
       spans.push({ ...match, confidence: 1.0, source: "infra" });
     }
+  }
+
+  for (const match of findFieldMatches(text, config.fields)) {
+    spans.push({ ...match, confidence: 1.0, source: "field" });
   }
 
   const resolved = resolveOverlaps(spans);

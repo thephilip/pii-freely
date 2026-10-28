@@ -169,6 +169,7 @@ Every category accepts either a simple boolean or granular sub-options:
     "FQDN": { "internal": false, "external": true }
   },
   "mergeNames": true,
+  "fields": { "Contact": "PERSON", "Account": "ORGANIZATION" },
   "minimumConfidence": 0.6,
   "hostDomains": ["internal.example.com"],
   "internalDomains": ["example.com"],
@@ -200,6 +201,13 @@ on in your config, or use `--profile full`.
 
 `mergeNames` (default `true`) folds adjacent `GIVEN_NAME`/`SURNAME` detections such as
 "John Smith" into a single `[PERSON_1]`. Set it to `false` to keep `[GIVEN_NAME_1] [SURNAME_1]`.
+
+`fields` (empty by default) redacts the values of labeled fields in structured text. Each key
+is a field label and each value is the placeholder type. With the example above,
+`Contact: Jane Doe (jane@example.com)` becomes `Contact: [PERSON_1] ([EMAIL_1])`. A value runs
+to the end of the line or an opening parenthesis, and placeholder values like `N/A` are skipped.
+Every other whole-word mention of a found value is redacted too, so a name from a header is
+also caught in the body text. Use this for names and organizations the model misses.
 
 ### Profiles
 

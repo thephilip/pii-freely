@@ -132,3 +132,29 @@ test("profiles still load and round-trip", async () => {
     assert.equal(await restore(result.redacted, result.mapping), sample);
   }
 });
+
+test("labeled fields redact their values and every other mention", async () => {
+  const config = infraOnly();
+  config.fields = { Contact: "PERSON", Account: "ORGANIZATION" };
+  const text = [
+    "Account: Acme Widgets Inc (1234567)",
+    "Contact: Jane Doe (N/A)",
+    "Owner: N/A",
+    "Jane Doe says Acme Widgets Inc nodes are NotReady; Jane Doestein agrees.",
+  ].join("\n");
+  const result = await redact(text, { config });
+  assert.equal(result.redacted, [
+    "Account: [ORGANIZATION_1] (1234567)",
+    "Contact: [PERSON_1] (N/A)",
+    "Owner: N/A",
+    "[PERSON_1] says [ORGANIZATION_1] nodes are NotReady; Jane Doestein agrees.",
+  ].join("\n"));
+  assert.equal(await restore(result.redacted, result.mapping), text);
+});
+
+test("empty field values are left alone", async () => {
+  const config = infraOnly();
+  config.fields = { Contact: "PERSON" };
+  const text = "Contact: N/A (N/A)";
+  assert.equal((await redact(text, { config })).redacted, text);
+});
