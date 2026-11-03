@@ -209,6 +209,11 @@ to the end of the line or an opening parenthesis, and placeholder values like `N
 Every other whole-word mention of a found value is redacted too, so a name from a header is
 also caught in the body text. Use this for names and organizations the model misses.
 
+A key containing a dot is a JSON key path, used when the whole input is a JSON document. It
+matches any string value whose key path ends with those keys, skipping array indices, so
+`"Contact.Name.value": "PERSON"` catches `{"cases": [{"Contact": {"Name": {"value": "Jane Doe"}}}]}`.
+Escaped forms of the value inside JSON strings are redacted too.
+
 ### Profiles
 
 Two built-in profiles:

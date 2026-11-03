@@ -152,6 +152,35 @@ test("labeled fields redact their values and every other mention", async () => {
   assert.equal(await restore(result.redacted, result.mapping), text);
 });
 
+test("dotted fields redact values at matching JSON key paths", async () => {
+  const config = infraOnly();
+  config.fields = { "Contact.Name.value": "PERSON", "Account.Name.value": "ORGANIZATION" };
+  const text = JSON.stringify({
+    data: { cases: { edges: [
+      { node: {
+        Subject: { value: "Acme Widgets Inc nodes NotReady" },
+        Account: { Name: { value: "Acme Widgets Inc" } },
+        Contact: { Name: { value: "Jane Doe" } },
+        Owner: { Name: { value: "Jane Doe" } },
+      } },
+      { node: { Account: { Name: { value: "N/A" } }, Contact: { Name: { value: "Bob \"Bo\" Ray" } } } },
+    ] } },
+  }, null, 2);
+  const result = await redact(text, { config });
+  assert.doesNotMatch(result.redacted, /Acme Widgets Inc|Jane Doe|Bob/);
+  assert.match(result.redacted, /"\[ORGANIZATION_1\] nodes NotReady"/);
+  assert.match(result.redacted, /"value": "N\/A"/);
+  assert.equal(await restore(result.redacted, result.mapping), text);
+  assert.equal(JSON.parse(result.redacted).data.cases.edges[1].node.Contact.Name.value, "[PERSON_2]");
+});
+
+test("dotted fields are ignored when the text is not JSON", async () => {
+  const config = infraOnly();
+  config.fields = { "Contact.Name.value": "PERSON" };
+  const text = "Contact.Name.value: Jane Doe";
+  assert.equal((await redact(text, { config })).redacted, text);
+});
+
 test("empty field values are left alone", async () => {
   const config = infraOnly();
   config.fields = { Contact: "PERSON" };

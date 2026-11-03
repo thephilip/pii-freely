@@ -75,29 +75,68 @@ function fqdnPattern(hostDomains) {
 
 const EMPTY_FIELD_VALUES = new Set(["n/a", "na", "none", "null", "unknown", "-"]);
 
+function parseJson(text) {
+  const trimmed = text.trim();
+  if (!trimmed.startsWith("{") && !trimmed.startsWith("[")) return undefined;
+  try {
+    return JSON.parse(trimmed);
+  } catch {
+    return undefined;
+  }
+}
+
+// String values in a JSON document whose key path ends with `path` (an array of
+// keys). Array indices are not part of the key path, so "Contact.Name.value"
+// matches data.cases.edges[3].node.Contact.Name.value.
+function jsonPathValues(node, path, keys = [], out = []) {
+  if (Array.isArray(node)) {
+    for (const item of node) jsonPathValues(item, path, keys, out);
+  } else if (node !== null && typeof node === "object") {
+    for (const [key, child] of Object.entries(node)) jsonPathValues(child, path, [...keys, key], out);
+  } else if (typeof node === "string" && keys.length >= path.length &&
+             path.every((key, i) => key === keys[keys.length - path.length + i])) {
+    out.push(node.trim());
+  }
+  return out;
+}
+
 // Values of labeled fields ("Contact: Jane Doe (jane@example.com)"), mapped to a
 // placeholder label by `fields`, e.g. { "Contact": "PERSON" }. A value runs to the
-// end of the line or an opening parenthesis. Every other whole-word mention of a
-// found value is matched too, so a name in the header is also caught in the prose.
+// end of the line or an opening parenthesis. A key containing a dot is a JSON key
+// path instead, e.g. { "Contact.Name.value": "PERSON" }, used when the text is a
+// JSON document. Every other whole-word mention of a found value is matched too, so
+// a name in the header is also caught in the prose.
 export function findFieldMatches(text, fields = {}) {
   const values = new Map();
   const matches = [];
+  const addValue = (value, label) => {
+    if (!value || EMPTY_FIELD_VALUES.has(value.toLowerCase())) return;
+    if (!values.has(value)) values.set(value, label);
+  };
 
+  let json;
   for (const [field, label] of Object.entries(fields)) {
+    if (field.includes(".")) {
+      json ??= parseJson(text) ?? null;
+      if (json !== null) {
+        for (const value of jsonPathValues(json, field.split("."))) addValue(value, label);
+      }
+      continue;
+    }
     const re = new RegExp(`^[ \\t]*${escapeRegex(field)}[ \\t]*:[ \\t]*([^\\n(]*[^\\s(])`, "gim");
     let m;
-    while ((m = re.exec(text)) !== null) {
-      const value = m[1];
-      if (EMPTY_FIELD_VALUES.has(value.toLowerCase())) continue;
-      if (!values.has(value)) values.set(value, label);
-    }
+    while ((m = re.exec(text)) !== null) addValue(m[1], label);
   }
 
   for (const [value, label] of values) {
-    const re = new RegExp(`(?<![\\w])${escapeRegex(value)}(?![\\w])`, "g");
-    let m;
-    while ((m = re.exec(text)) !== null) {
-      matches.push({ label, original: value, start: m.index, end: m.index + value.length });
+    // In JSON text a value may appear escaped ("O\"Brien"); look for both forms.
+    const escaped = JSON.stringify(value).slice(1, -1);
+    for (const form of new Set([value, escaped])) {
+      const re = new RegExp(`(?<![\\w])${escapeRegex(form)}(?![\\w])`, "g");
+      let m;
+      while ((m = re.exec(text)) !== null) {
+        matches.push({ label, original: form, start: m.index, end: m.index + form.length });
+      }
     }
   }
 
