@@ -13,12 +13,22 @@ curl -fsSL https://raw.githubusercontent.com/thephilip/pii-freely/main/install.s
 Or with a custom install location:
 
 ```bash
-PII_FREELY_HOME=/opt/pii-freely curl -fsSL https://raw.githubusercontent.com/thephilip/pii-freely/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/thephilip/pii-freely/main/install.sh | PII_FREELY_HOME=/opt/pii-freely bash
 ```
 
 This installs to `~/.pii-freely` and symlinks `pfree` into `~/.local/bin`.
 
 Requires Node.js 18+.
+
+### Upgrade
+
+Re-run the install command. It downloads the current `main` branch and copies it over your existing install. If you installed to a custom location, set `PII_FREELY_HOME` again or the upgrade lands in `~/.pii-freely`.
+
+Things to know before upgrading:
+
+- **Bundled config is overwritten.** `config.default.json` and any file in `profiles/` with the same name as one in the repo (`full.json`, `light.json`) are replaced. Keep your own settings in a differently named profile, or outside the install directory and pass them with `--config`.
+- **Removed files are not deleted.** The installer only copies files in, so modules or profiles dropped from the repo stay in your install. For a clean upgrade, delete the install directory first, after backing up any custom profiles.
+- **Mapping and vault files are not touched.** They live wherever you wrote them, not in the install directory.
 
 ## CLI
 
