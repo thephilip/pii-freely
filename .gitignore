@@ -10,3 +10,6 @@ map.json
 .gsd/
 .bg-shell/
 .mcp.json
+
+# Organization-specific profiles
+profiles/support-case.json

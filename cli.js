@@ -42,7 +42,10 @@ function fail(message) {
 
 function resolveConfig() {
   const configFlag = flagValue(args, "--config");
-  if (configFlag) return configFlag;
+  if (configFlag) {
+    if (!existsSync(configFlag)) fail(`Config not found: ${configFlag}`);
+    return configFlag;
+  }
 
   const profile = flagValue(args, "--profile");
   if (profile) {
