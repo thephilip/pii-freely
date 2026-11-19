@@ -1,6 +1,6 @@
 # pii-freely
 
-Local PII redaction for text data. Runs entirely on-device using [Desert Ant's redact model](https://github.com/Desert-Ant-Labs/desert-ant-core/blob/main/docs/models/redact.md) for natural-language PII and regex patterns for infrastructure identifiers. Nothing leaves your machine.
+Local PII redaction for text data. Runs entirely on-device using [Desert Ant's redact model](https://github.com/Desert-Ant-Labs/desert-ant-core/blob/main/docs/models/redact.md) for natural-language PII and regex patterns for infrastructure identifiers. Your text never leaves your machine. See [Network activity](#network-activity) for what the model SDK does send.
 
 Redaction is reversible. Mask data before sending text to an LLM or external service, then restore the originals locally when you need them back.
 
@@ -244,8 +244,28 @@ Create your own by adding a JSON file to `profiles/`.
 
 The mapping file is the only artifact that contains real PII. Keep it local, or use `--vault`.
 
+### Self-test
+
+The first time the model loads in a process, pii-freely runs it on a fixed synthetic sentence. If the model misses a label your config has enabled (for example `GIVEN_NAME` or `PHONE`), `redact` throws and `pfree` exits with an error instead of returning partly redacted text. This catches a broken model backend, such as the macOS 27.2 CoreML regression that makes names undetectable.
+
+To run anyway, with a warning on stderr:
+
+```bash
+PFREE_SKIP_SELFTEST=1 pfree redact < input.txt
+```
+
+### Network activity
+
+Redaction runs on-device. Your text, the detections and the mapping are never sent anywhere. The Desert Ant model SDK does make two kinds of requests:
+
+- **Model download:** on first use, weights are fetched from Hugging Face and cached (`~/Library/Caches/desert-ant-models` on macOS).
+- **Usage telemetry:** the SDK posts usage counts to `platform.desertant.ai`. In SDK 3.1.0 the payload holds a device ID, call counts, the SDK name and version, and a timestamp. No input text was present when checked with the SDK's debug mode.
+
+pii-freely does not yet expose the SDK's option to load the model from a local directory, and fully offline use is untested. If your environment forbids outbound connections, test before relying on it.
+
 ## Limitations
 
 - Person names (`GIVEN_NAME`/`SURNAME`) have lower recall than structured identifiers
+- On macOS 27.2 the native CoreML backend detects no names or cities and misses some phone numbers; the self-test refuses to run there unless `PFREE_SKIP_SELFTEST` is set. Linux is unaffected.
 - The model reports 88.8% recall overall. Layer additional regex patterns for formats critical to your use case.
 - `AWS_ACCOUNT_ID` and `SUBSCRIPTION_ID` require nearby keyword context to avoid false positives on arbitrary 12-digit or 24-character strings

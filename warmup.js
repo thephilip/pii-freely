@@ -1,6 +1,9 @@
-import { Redact } from "@desert-ant-labs/redact/native";
+import { redact, loadConfig } from "./index.js";
 
 console.log("Downloading model weights...");
-const redact = await Redact.load();
-await redact.redaction("warmup");
-console.log("Model ready.");
+try {
+  await redact("warmup", { config: loadConfig() });
+  console.log("Model ready.");
+} catch (err) {
+  console.log(`Warning: ${err.message}`);
+}

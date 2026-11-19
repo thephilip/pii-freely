@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { redact, restore, redactBatch, loadConfig, encryptMapping, decryptMapping } from "./index.js";
+import { redact, restore, redactBatch, loadConfig, encryptMapping, decryptMapping, selfTestFailures } from "./index.js";
 
 const sample = `
 Customer John Smith (john.smith@acme.com) called about account issues.
@@ -30,6 +30,8 @@ function withNames() {
 // The native CoreML backend on macOS returns no GIVEN_NAME/SURNAME spans (seen on
 // macOS 27.2 with @desert-ant-labs/redact 3.1.0); Linux detects them. Skip until fixed.
 const nameModelBroken = process.platform === "darwin" && "macOS CoreML backend detects no names";
+// The same regression fails the startup self-test; let the remaining model tests run.
+if (nameModelBroken) process.env.PFREE_SKIP_SELFTEST = "1";
 
 // Infra-only config: deterministic, no model needed.
 function infraOnly() {
@@ -58,6 +60,19 @@ test("mergeNames: false keeps separate name parts", { skip: nameModelBroken }, a
   config.mergeNames = false;
   const result = await redact(names, { config });
   assert.equal(result.redacted, "[GIVEN_NAME_1] [SURNAME_1] ([EMAIL_1]) emailed [GIVEN_NAME_2] [SURNAME_2].");
+});
+
+test("self-test flags enabled labels the model missed", () => {
+  const config = withNames();
+  assert.deepEqual(selfTestFailures(new Set(["EMAIL"]), config), ["GIVEN_NAME", "SURNAME", "PHONE", "CITY"]);
+  assert.deepEqual(selfTestFailures(new Set(["GIVEN_NAME", "SURNAME", "EMAIL", "PHONE", "CITY"]), config), []);
+});
+
+test("self-test ignores disabled labels", () => {
+  const config = loadConfig();
+  config.model.CITY = false;
+  config.model.PHONE = false;
+  assert.deepEqual(selfTestFailures(new Set(["EMAIL"]), config), []);
 });
 
 test("repeated values share one placeholder", async () => {

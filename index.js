@@ -11,12 +11,36 @@ export { readVault, writeVault, encryptMapping, decryptMapping } from "./vault.j
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
 let model = null;
+let selfTestLabels = null;
+
+// A known sentence the model must handle. Context-dependent labels are the ones
+// that fail silently when the backend is broken (macOS 27.2 CoreML returns none).
+const SELF_TEST_TEXT = "Reach Anna Lindqvist at anna@example.com or 555-867-5309. She lives in Springfield.";
+const SELF_TEST_EXPECTED = ["GIVEN_NAME", "SURNAME", "EMAIL", "PHONE", "CITY"];
 
 async function getModel() {
   if (!model) {
     model = await Redact.load();
+    const result = await model.redaction(SELF_TEST_TEXT, { minimumConfidence: 0.5, labels: SELF_TEST_EXPECTED });
+    selfTestLabels = new Set(result.items.map((i) => i.label));
   }
   return model;
+}
+
+// Enabled labels the self-test expected but the model did not detect.
+export function selfTestFailures(detectedLabels, config) {
+  return SELF_TEST_EXPECTED.filter((l) => isEnabled(config.model[l]) && !detectedLabels.has(l));
+}
+
+function checkSelfTest(config) {
+  const missing = selfTestFailures(selfTestLabels, config);
+  if (missing.length === 0) return;
+  const message = `pii-freely: model self-test failed, not detecting ${missing.join(", ")}`;
+  if (process.env.PFREE_SKIP_SELFTEST) {
+    process.stderr.write(`Warning: ${message}; continuing because PFREE_SKIP_SELFTEST is set\n`);
+    return;
+  }
+  throw new Error(`${message}. Redaction would be incomplete. Set PFREE_SKIP_SELFTEST=1 to run anyway.`);
 }
 
 function isEnabled(categoryConfig) {
@@ -174,6 +198,7 @@ async function detect(text, config) {
 
   if (enabledModelLabels.length > 0) {
     const redactor = await getModel();
+    checkSelfTest(config);
     const result = await redactor.redaction(text, {
       minimumConfidence: config.minimumConfidence,
       labels: enabledModelLabels,

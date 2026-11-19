@@ -83,7 +83,9 @@ if (command === "redact") {
   const store = resolveStore();
   const config = loadConfig(resolveConfig());
 
-  const result = await redact(input, { config, key: store.key, mapping: loadMapping(store) });
+  const result = await redact(input, { config, key: store.key, mapping: loadMapping(store) }).catch((err) =>
+    fail(err.message),
+  );
 
   if (args.includes("--json")) {
     process.stdout.write(JSON.stringify({ text: result.redacted, entities: result.entities }, null, 2) + "\n");
